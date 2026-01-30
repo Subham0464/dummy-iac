@@ -1,0 +1,77 @@
+name: deploy-repo-a-to-pages
+
+on:
+  repository_dispatch:
+    types: [dummy-app-main-push]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+  packages: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Validate payload
+        id: payload
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          APP_IMAGE_ID='${{ github.event.client_payload.app_image_id }}'
+          STATIC_PATH='${{ github.event.client_payload.static_path_in_image }}'
+
+          if [[ -z "${APP_IMAGE_ID}" || "${APP_IMAGE_ID}" == "null" ]]; then
+            echo "Missing client_payload.app_image_id from repository_dispatch."
+            exit 1
+          fi
+
+          if [[ -z "${STATIC_PATH}" || "${STATIC_PATH}" == "null" ]]; then
+            STATIC_PATH="/usr/share/nginx/html"
+          fi
+
+          echo "app_image_id=${APP_IMAGE_ID}" >> "$GITHUB_OUTPUT"
+          echo "static_path=${STATIC_PATH}" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to GHCR (to pull Repo A image)
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Pull Repo A image
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker pull "${{ steps.payload.outputs.app_image_id }}"
+
+      - name: Extract static site from image
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p site
+
+          CID="$(docker create "${{ steps.payload.outputs.app_image_id }}")"
+          docker cp "${CID}:${{ steps.payload.outputs.static_path }}/." site/
+          docker rm -f "${CID}"
+
+          test -f site/index.html
+          echo "Extracted site/index.html from image."
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artefact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
