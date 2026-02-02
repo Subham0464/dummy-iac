@@ -86,13 +86,14 @@ jobs:
           OWNER: ${{ github.repository_owner }}
           REPO: ${{ github.event.repository.name }}
           PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+          TESTS_IMAGE_ID: "82ae183a35af7b152ce8a750cc1d69488079b561"
         run: |
           set -euo pipefail
 
           OWNER_LC="$(echo "${OWNER}" | tr '[:upper:]' '[:lower:]')"
 
           # 👇 CHANGE THIS LINE WHENEVER YOU WANT A DIFFERENT TESTS IMAGE
-          TESTS_IMAGE_ID="ghcr.io/${OWNER_LC}/dummy-app:REPLACE_ME_WITH_SHA"
+          TESTS_IMAGE_ID="ghcr.io/${OWNER_LC}/dummy-app:${TESTS_IMAGE_ID}"
 
           curl --fail-with-body -sS -X POST \
             -H "Accept: application/vnd.github+json" \
