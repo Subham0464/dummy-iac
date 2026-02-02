@@ -1,0 +1,89 @@
+name: run-e2e-from-image
+
+on:
+  workflow_dispatch:
+    inputs:
+      tests_image_id:
+        description: "Full tests image ref (e.g. ghcr.io/subham0464/e2e-tests:<sha>)"
+        required: true
+        type: string
+      base_url:
+        description: "Deployed URL to test against"
+        required: true
+        type: string
+      extra_env:
+        description: "Multiline KEY=VALUE pairs to pass as env to the tests container"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Normalise inputs
+        id: norm
+        shell: bash
+        run: |
+          set -euo pipefail
+          TESTS_IMAGE_ID_RAW='${{ inputs.tests_image_id }}'
+          TESTS_IMAGE_ID="$(echo "${TESTS_IMAGE_ID_RAW}" | tr '[:upper:]' '[:lower:]')"
+          echo "tests_image_id=${TESTS_IMAGE_ID}" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to GHCR (to pull tests image)
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Pull tests image
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker pull "${{ steps.norm.outputs.tests_image_id }}"
+
+      - name: Run tests container with injected env vars
+        shell: bash
+        env:
+          BASE_URL: ${{ inputs.base_url }}
+          EXTRA_ENV: ${{ inputs.extra_env }}
+        run: |
+          set -euo pipefail
+
+          echo "Running E2E tests against: ${BASE_URL}"
+
+          # Build docker -e arguments from EXTRA_ENV lines: KEY=VALUE
+          env_args=()
+          while IFS= read -r line; do
+            # skip empty lines and comments
+            [[ -z "${line}" ]] && continue
+            [[ "${line}" =~ ^[[:space:]]*# ]] && continue
+
+            if [[ "${line}" != *"="* ]]; then
+              echo "Invalid env line (expected KEY=VALUE): ${line}"
+              exit 1
+            fi
+
+            key="${line%%=*}"
+            val="${line#*=}"
+
+            # trim whitespace around key
+            key="$(echo "${key}" | xargs)"
+
+            if [[ -z "${key}" ]]; then
+              echo "Invalid env line (empty key): ${line}"
+              exit 1
+            fi
+
+            env_args+=("-e" "${key}=${val}")
+          done <<< "${EXTRA_ENV}"
+
+          docker run --rm \
+            -e BASE_URL="${BASE_URL}" \
+            "${env_args[@]}" \
+            "${{ steps.norm.outputs.tests_image_id }}"

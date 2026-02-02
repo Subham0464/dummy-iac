@@ -9,6 +9,7 @@ permissions:
   pages: write
   id-token: write
   packages: read
+  actions: write   # needed to dispatch run-e2e-from-image workflow with GITHUB_TOKEN
 
 jobs:
   deploy:
@@ -36,7 +37,7 @@ jobs:
             STATIC_PATH="/usr/share/nginx/html"
           fi
 
-          # Normalize to lowercase for Docker reference rules (owner/image must be lowercase).
+          # Normalise to lowercase for Docker reference rules (owner/image must be lowercase).
           APP_IMAGE_ID="$(echo "${APP_IMAGE_ID_RAW}" | tr '[:upper:]' '[:lower:]')"
           echo "app_image_id=${APP_IMAGE_ID}" >> "$GITHUB_OUTPUT"
           echo "static_path=${STATIC_PATH}" >> "$GITHUB_OUTPUT"
@@ -77,3 +78,31 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+      # This runs ONLY after a successful deploy step (because it is after it)
+      - name: Trigger E2E workflow (fixed tests image)
+        shell: bash
+        env:
+          OWNER: ${{ github.repository_owner }}
+          REPO: ${{ github.event.repository.name }}
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          set -euo pipefail
+
+          OWNER_LC="$(echo "${OWNER}" | tr '[:upper:]' '[:lower:]')"
+
+          # 👇 CHANGE THIS LINE WHENEVER YOU WANT A DIFFERENT TESTS IMAGE
+          TESTS_IMAGE_ID="ghcr.io/${OWNER_LC}/dummy-app:REPLACE_ME_WITH_SHA"
+
+          curl --fail-with-body -sS -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Content-Type: application/json" \
+            -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
+            "https://api.github.com/repos/${OWNER_LC}/${REPO}/actions/workflows/run-e2e-from-image.yml/dispatches" \
+            -d "{
+              \"ref\": \"main\",
+              \"inputs\": {
+                \"tests_image_id\": \"${TESTS_IMAGE_ID}\",
+                \"base_url\": \"${PAGE_URL}\"
+              }
+            }"
