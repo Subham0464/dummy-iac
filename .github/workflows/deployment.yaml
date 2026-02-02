@@ -99,7 +99,7 @@ jobs:
             -H "Accept: application/vnd.github+json" \
             -H "Content-Type: application/json" \
             -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
-            "https://api.github.com/repos/${OWNER_LC}/${REPO}/actions/workflows/run-e2e-from-image.yml/dispatches" \
+            "https://api.github.com/repos/${OWNER_LC}/${REPO}/actions/workflows/run_e2e_tests.yaml/dispatches" \
             -d "{
               \"ref\": \"main\",
               \"inputs\": {
