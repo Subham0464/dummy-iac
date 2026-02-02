@@ -24,10 +24,10 @@ jobs:
         run: |
           set -euo pipefail
 
-          APP_IMAGE_ID='${{ github.event.client_payload.app_image_id }}'
+          APP_IMAGE_ID_RAW='${{ github.event.client_payload.app_image_id }}'
           STATIC_PATH='${{ github.event.client_payload.static_path_in_image }}'
 
-          if [[ -z "${APP_IMAGE_ID}" || "${APP_IMAGE_ID}" == "null" ]]; then
+          if [[ -z "${APP_IMAGE_ID_RAW}" || "${APP_IMAGE_ID_RAW}" == "null" ]]; then
             echo "Missing client_payload.app_image_id from repository_dispatch."
             exit 1
           fi
@@ -36,6 +36,8 @@ jobs:
             STATIC_PATH="/usr/share/nginx/html"
           fi
 
+          # Normalize to lowercase for Docker reference rules (owner/image must be lowercase).
+          APP_IMAGE_ID="$(echo "${APP_IMAGE_ID_RAW}" | tr '[:upper:]' '[:lower:]')"
           echo "app_image_id=${APP_IMAGE_ID}" >> "$GITHUB_OUTPUT"
           echo "static_path=${STATIC_PATH}" >> "$GITHUB_OUTPUT"
 
